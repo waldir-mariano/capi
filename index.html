@@ -105,10 +105,6 @@ body.com-som #familia{padding-top:116px}
 .vazio{width:96px;height:96px;border-radius:14px;border:2px dashed var(--line);display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--muted);text-align:center;flex:none}
 #status{font-size:15px;color:var(--muted);min-height:1.5em;margin:8px 0}
 .aviso{font-size:14px;color:var(--muted);margin:16px 0 0}
-.engrenagem{position:fixed;top:12px;right:12px;width:52px;height:52px;border-radius:26px;border:none;background:rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;z-index:5;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.engrenagem svg.anel{position:absolute;inset:0;width:52px;height:52px;transform:rotate(-90deg)}
-.engrenagem svg.anel circle{fill:none;stroke:#2E7D4F;stroke-width:4;stroke-dasharray:151;stroke-dashoffset:151}
-.engrenagem.segurando svg.anel circle{transition:stroke-dashoffset 3s linear;stroke-dashoffset:0}
 #portaAdmin{position:fixed;inset:0;background:rgba(27,39,51,.55);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
 #portaAdmin[hidden]{display:none}
 #portaAdmin .caixa{background:#fff;border-radius:22px;padding:22px;max-width:340px;width:100%;color:#1B2733;font-family:inherit}
@@ -196,7 +192,7 @@ body.com-som #familia{padding-top:116px}
 
   <section class="bloco">
     <h2>Acesso da família</h2>
-    <p class="dica">O app abre direto na Capi. Para voltar a esta área, segure a engrenagem do canto da tela inicial por 3 segundos. Se quiser mais proteção, crie uma senha de 4 números.</p>
+    <p class="dica">O app abre direto na Capi. Para voltar a esta área, segure o dedo sobre a Capi na tela inicial por 3 segundos (um toque rápido só faz ela repetir a fala). Se quiser mais proteção, crie uma senha de 4 números.</p>
     <div class="linha"><div class="campo" style="flex:0 0 220px"><label for="pinAdmin">Senha da família (opcional)</label><input id="pinAdmin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="sem senha"></div></div>
   </section>
 
@@ -1161,7 +1157,7 @@ function trocarTela(cor, html) {
   sess.querySelector('.tela')?.classList.add('carta-entrando');
 }
 function moldura(cor, balao, corpo, acoes) {
-  trocarTela(cor, `<div class="tela"><div class="barra"><button class="redondo" data-a="casa" aria-label="Voltar ao início">${ICON.casa}</button><button class="redondo" data-a="repetir" aria-label="Repetir o que a Capi falou">${ICON.repetir}</button></div>${balao}${corpo}<div class="acoes">${acoes}</div></div>`);
+  trocarTela(cor, `<div class="tela"><div class="barra" style="justify-content:flex-end"><button class="redondo" data-a="repetir" aria-label="Repetir o que a Capi falou">${ICON.repetir}</button></div>${balao}${corpo}<div class="acoes">${acoes}</div></div>`);
 }
 const conversa = (texto, w = 112) => `<div class="conversa">${capi(w)}<div class="balao"><p id="fala">${esc(texto)}</p><div class="bars" aria-hidden="true"><i></i><i></i><i></i></div><div class="ouvindo" id="ouvindo" hidden><b></b>estou ouvindo…</div></div></div>`;
 const botao = (a, cls, tam, icone, rotulo, anel) => `<div class="acao"><button class="botao ${cls}" data-a="${a}" aria-label="${esc(rotulo)}" style="width:${tam}px;height:${tam}px">${anel ? '<span class="ring"></span>' : ''}${icone}</button><span>${esc(rotulo)}</span></div>`;
@@ -1328,7 +1324,7 @@ function mostrar() {
   if (s.k === 'inicio') {
     const h = new Date().getHours(), sauda = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
     falaAtual = `${sauda}${nome ? ', ' + nome : ''}! Vamos brincar um pouquinho?`;
-    trocarTela(CORES.inicio, `<div class="tela" style="justify-content:center"><div class="balao" style="align-self:stretch;margin-bottom:8px"><p id="fala">${esc(falaAtual)}</p></div><div class="capi-grande" data-a="repetir" style="cursor:pointer">${capi(230)}</div>${vozLiberada() ? '' : '<p id="dicaToque" style="margin:-6px 0 0;font-size:18px;font-weight:600;color:#3D4B59">Toque na Capi para ouvir</p>'}<div class="acoes" style="margin-top:8px;flex-direction:column;align-items:center">${botao('vamos', 'verde', 150, ICON.play, 'Vamos!', true)}</div></div><button class="engrenagem" id="btnAdmin" type="button" aria-label="Área da família: segure por 3 segundos"><svg class="anel" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/></svg><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3D4B59" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>`);
+    trocarTela(CORES.inicio, `<div class="tela" style="justify-content:center"><div class="balao" style="align-self:stretch;margin-bottom:8px"><p id="fala">${esc(falaAtual)}</p></div><div class="capi-grande" id="capiAdmin" data-a="repetir" style="cursor:pointer;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation">${capi(230)}</div>${vozLiberada() ? '' : '<p id="dicaToque" style="margin:-6px 0 0;font-size:18px;font-weight:600;color:#3D4B59">Toque na Capi para ouvir</p>'}<div class="acoes" style="margin-top:8px;flex-direction:column;align-items:center">${botao('vamos', 'verde', 150, ICON.play, 'Vamos!', true)}</div></div>`);
     saudacaoPendente = !vozLiberada(); if (!saudacaoPendente) falar(falaAtual);
     return;
   }
@@ -1665,16 +1661,19 @@ function conferirPorta() {
 $('okPorta').addEventListener('click', conferirPorta);
 $('pinPorta').addEventListener('input', () => { if ($('pinPorta').value.length === 4) conferirPorta(); });
 $('cancelarPorta').addEventListener('click', () => { $('portaAdmin').hidden = true; });
-/* engrenagem: só abre se segurar 3 segundos, para a pessoa não entrar sem querer */
-let seguraTimer = null;
-function soltarEngrenagem() { clearTimeout(seguraTimer); seguraTimer = null; $('btnAdmin')?.classList.remove('segurando'); }
+/* área da família: segurar a Capi da tela inicial por 3 segundos (um toque normal só repete a fala) */
+let seguraTimer = null, seguraAbriu = false;
+function soltarCapi() { clearTimeout(seguraTimer); seguraTimer = null; }
 $('sessao').addEventListener('pointerdown', e => {
-  const b = e.target.closest('#btnAdmin'); if (!b) return;
-  e.preventDefault(); b.classList.add('segurando');
-  seguraTimer = setTimeout(() => { soltarEngrenagem(); pedirAdmin(); }, 3000);
+  if (!e.target.closest('#capiAdmin')) return;
+  seguraAbriu = false; soltarCapi();
+  seguraTimer = setTimeout(() => { seguraTimer = null; seguraAbriu = true; try { navigator.vibrate?.(60); } catch (er) {} pararTudo(); pedirAdmin(); }, 3000);
 });
-['pointerup', 'pointercancel', 'pointerleave'].forEach(t => $('sessao').addEventListener(t, e => { if (seguraTimer && (t !== 'pointerleave' || e.target.closest('#btnAdmin'))) soltarEngrenagem(); }));
-$('sessao').addEventListener('contextmenu', e => { if (e.target.closest('#btnAdmin')) e.preventDefault(); });
+['pointerup', 'pointercancel'].forEach(t => $('sessao').addEventListener(t, soltarCapi));
+$('sessao').addEventListener('pointermove', e => { if (seguraTimer && !e.target.closest('#capiAdmin')) soltarCapi(); });
+$('sessao').addEventListener('contextmenu', e => { if (e.target.closest('#capiAdmin')) e.preventDefault(); });
+/* o toque que abriu a área da família não conta como "repetir" */
+$('sessao').addEventListener('click', e => { if (seguraAbriu && e.target.closest('#capiAdmin')) { seguraAbriu = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 function rota() {
   const h = location.hash.replace('#', '');
   const sessao = h !== 'familia' || !adminLiberado;
@@ -1692,7 +1691,7 @@ addEventListener('pointerdown', function destravar(e) {
   if (!saudacaoPendente) return;
   saudacaoPendente = false; document.getElementById('dicaToque')?.remove();
   /* toque na tela inicial fora dos botões: a Capi fala a saudação (na Capi, o próprio toque já repete a fala) */
-  if (est.s?.k === 'inicio' && !$('sessao').hidden && !e.target.closest('[data-a], #btnAdmin, button')) setTimeout(() => falar(falaAtual), 60);
+  if (est.s?.k === 'inicio' && !$('sessao').hidden && !e.target.closest('[data-a], button')) setTimeout(() => falar(falaAtual), 60);
 });
 try { speechSynthesis.getVoices(); } catch (e) {}
 rota();
