@@ -1774,7 +1774,7 @@ function rota() {
 }
 addEventListener('hashchange', rota);
 /* para testes automáticos */
-window.__capi = {estado: () => est, pular: () => { pararTudo(); avancar(); }, sons: () => { somAplausos(); somCurtir(); }, acesa: () => !!travaTela || !!videoAcordado};
+window.__capi = {estado: () => est, cfg: () => cfg, pular: () => { pararTudo(); avancar(); }, sons: () => { somAplausos(); somCurtir(); }, acesa: () => !!travaTela || !!videoAcordado};
 document.body.insertAdjacentHTML('beforeend', '<span id="somSlot" aria-hidden="true"></span><div id="somDica" hidden>Toque aqui para ouvir a Capi</div>');
 /* fora do Claude o navegador só libera a voz depois do primeiro toque; esse toque destrava e a Capi dá a saudação */
 let tocouUmaVez = false, saudacaoPendente = false;
@@ -1815,6 +1815,7 @@ rota();
       const d = JSON.parse(localStorage.getItem('capi-config') || 'null');
       if (d) {
         cfg = Object.assign(cfg, d);
+        if (!cfg.falaNova) { if (!(cfg.rate > 0.85)) cfg.rate = 1; cfg.falaNova = true; }
         cfg.casa = Object.assign({banheiro: null, outro: null, outroNome: ''}, d.casa || {});
         cfg.lembranca = Object.assign({foto: null, legenda: ''}, d.lembranca || {});
         ['pessoas', 'lugares', 'agenda', 'videos'].forEach(k => { if (!Array.isArray(cfg[k])) cfg[k] = []; });
@@ -1851,6 +1852,7 @@ rota();
     if (snap && snap.exists) {
       const d = JSON.parse(JSON.stringify(snap.data()));
       cfg = Object.assign(cfg, d);
+      if (!cfg.falaNova) { if (!(cfg.rate > 0.85)) cfg.rate = 1; cfg.falaNova = true; }
       cfg.casa = Object.assign({banheiro: null, outro: null, outroNome: ''}, d.casa || {});
       cfg.lembranca = Object.assign({foto: null, legenda: ''}, d.lembranca || {});
       ['pessoas', 'lugares', 'agenda', 'videos'].forEach(k => { if (!Array.isArray(cfg[k])) cfg[k] = []; });
