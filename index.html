@@ -1328,7 +1328,8 @@ function mostrar() {
   if (s.k === 'inicio') {
     const h = new Date().getHours(), sauda = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
     falaAtual = `${sauda}${nome ? ', ' + nome : ''}! Vamos brincar um pouquinho?`;
-    trocarTela(CORES.inicio, `<div class="tela" style="justify-content:center"><div class="balao" style="align-self:stretch;margin-bottom:8px"><p id="fala">${esc(falaAtual)}</p></div><div class="capi-grande">${capi(230)}</div><div class="acoes" style="margin-top:8px;flex-direction:column;align-items:center">${botao('vamos', 'verde', 150, ICON.play, 'Vamos!', true)}</div></div><button class="engrenagem" id="btnAdmin" type="button" aria-label="Área da família: segure por 3 segundos"><svg class="anel" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/></svg><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3D4B59" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>`);
+    trocarTela(CORES.inicio, `<div class="tela" style="justify-content:center"><div class="balao" style="align-self:stretch;margin-bottom:8px"><p id="fala">${esc(falaAtual)}</p></div><div class="capi-grande" data-a="repetir" style="cursor:pointer">${capi(230)}</div>${vozLiberada() ? '' : '<p id="dicaToque" style="margin:-6px 0 0;font-size:18px;font-weight:600;color:#3D4B59">Toque na Capi para ouvir</p>'}<div class="acoes" style="margin-top:8px;flex-direction:column;align-items:center">${botao('vamos', 'verde', 150, ICON.play, 'Vamos!', true)}</div></div><button class="engrenagem" id="btnAdmin" type="button" aria-label="Área da família: segure por 3 segundos"><svg class="anel" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/></svg><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3D4B59" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>`);
+    saudacaoPendente = !vozLiberada(); if (!saudacaoPendente) falar(falaAtual);
     return;
   }
   if (s.k === 'hoje') {
@@ -1682,12 +1683,17 @@ function rota() {
 }
 addEventListener('hashchange', rota);
 document.body.insertAdjacentHTML('beforeend', '<span id="somSlot" aria-hidden="true"></span><div id="somDica" hidden>Toque aqui para ouvir a Capi</div>');
-/* iPhone sem a voz do Claude: o navegador só libera a voz depois de um toque; o primeiro toque destrava */
-addEventListener('pointerdown', function destravar() {
-  removeEventListener('pointerdown', destravar);
-  if (tts || !window.speechSynthesis) return;
-  try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
-}, {once: false});
+/* fora do Claude o navegador só libera a voz depois do primeiro toque; esse toque destrava e a Capi dá a saudação */
+let tocouUmaVez = false, saudacaoPendente = false;
+function vozLiberada() { return !!tts || tocouUmaVez || !!(navigator.userActivation && navigator.userActivation.hasBeenActive); }
+addEventListener('pointerdown', function destravar(e) {
+  const primeiro = !tocouUmaVez; tocouUmaVez = true;
+  if (primeiro && !tts && window.speechSynthesis) { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (er) {} }
+  if (!saudacaoPendente) return;
+  saudacaoPendente = false; document.getElementById('dicaToque')?.remove();
+  /* toque na tela inicial fora dos botões: a Capi fala a saudação (na Capi, o próprio toque já repete a fala) */
+  if (est.s?.k === 'inicio' && !$('sessao').hidden && !e.target.closest('[data-a], #btnAdmin, button')) setTimeout(() => falar(falaAtual), 60);
+});
 try { speechSynthesis.getVoices(); } catch (e) {}
 rota();
 
