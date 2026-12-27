@@ -105,6 +105,14 @@ body.com-som #familia{padding-top:116px}
 .vazio{width:96px;height:96px;border-radius:14px;border:2px dashed var(--line);display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--muted);text-align:center;flex:none}
 #status{font-size:15px;color:var(--muted);min-height:1.5em;margin:8px 0}
 .aviso{font-size:14px;color:var(--muted);margin:16px 0 0}
+.engrenagem{position:fixed;top:12px;right:12px;width:52px;height:52px;border-radius:26px;border:none;background:rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;z-index:5;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.engrenagem svg.anel{position:absolute;inset:0;width:52px;height:52px;transform:rotate(-90deg)}
+.engrenagem svg.anel circle{fill:none;stroke:#2E7D4F;stroke-width:4;stroke-dasharray:151;stroke-dashoffset:151}
+.engrenagem.segurando svg.anel circle{transition:stroke-dashoffset 3s linear;stroke-dashoffset:0}
+#portaAdmin{position:fixed;inset:0;background:rgba(27,39,51,.55);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
+#portaAdmin[hidden]{display:none}
+#portaAdmin .caixa{background:#fff;border-radius:22px;padding:22px;max-width:340px;width:100%;color:#1B2733;font-family:inherit}
+#portaAdmin input{font-size:28px;letter-spacing:10px;text-align:center;width:100%;padding:10px;border:2px solid #D6DEE6;border-radius:14px;margin:10px 0}
 </style>
 <div id="familia" hidden>
   <p style="margin:0;color:var(--muted);font-size:15px">Área da família · protótipo</p>
@@ -186,7 +194,13 @@ body.com-som #familia{padding-top:116px}
     <div class="linha"><div class="campo"><label for="velocidade">Velocidade da fala</label><input id="velocidade" type="range" min="0.7" max="1.1" step="0.05" value="0.85"></div><button class="btn" id="testarVoz" type="button">Ouvir a Capi</button><button class="btn" id="testarMic" type="button">Ativar o microfone</button></div>
   </section>
 
-  <div class="linha"><button class="btn" id="salvar" type="button">Salvar</button><button class="btn forte grande" id="comecar" type="button">Começar sessão</button></div>
+  <section class="bloco">
+    <h2>Acesso da família</h2>
+    <p class="dica">O app abre direto na Capi. Para voltar a esta área, segure a engrenagem do canto da tela inicial por 3 segundos. Se quiser mais proteção, crie uma senha de 4 números.</p>
+    <div class="linha"><div class="campo" style="flex:0 0 220px"><label for="pinAdmin">Senha da família (opcional)</label><input id="pinAdmin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="sem senha"></div></div>
+  </section>
+
+  <div class="linha"><button class="btn" id="salvar" type="button">Salvar</button><button class="btn forte grande" id="comecar" type="button">Voltar para a Capi</button></div>
   <p id="status"></p>
   <p class="aviso" id="avisoDados">As fotos e os vídeos ficam guardados neste protótipo e só aparecem para você e para quem tiver acesso de edição.</p>
 </div>
@@ -202,7 +216,7 @@ const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','ag
 const CORES = {inicio:'#FFE9A8', hoje:'#CFE8FF', quem:'#FFD9C2', lugar:'#D8F0FF', casa:'#CFF3E0', oque:'#FFF1C9', quebra:'#E2F5D3', cafe:'#FFE3EC', video:'#DCE3FF', lembranca:'#E6DBFF', paisagem:'#FFE7D1', versiculo:'#E3EEDB', selfie:'#FFE0EA', filme:'#FFE6D6', som:'#DDEBFF', conta:'#FFEFD2', raspa:'#ECE2FF', corpo:'#D6F3E4', serve:'#FFE4C4', fim:'#FFE9A8'};
 const PERGUNTAS_LUGAR = ['Em que cidade você nasceu?', 'Em que cidade você mora hoje?', '', '', ''];
 
-let cfg = {nome:'', rate:0.85, pessoas:[], lugares:[], casa:{banheiro:null, outro:null, outroNome:''}, lembranca:{foto:null, legenda:''}, agenda:[], videos:[], preferencias:'', nivel:0};
+let cfg = {nome:'', rate:0.85, pessoas:[], lugares:[], casa:{banheiro:null, outro:null, outroNome:''}, lembranca:{foto:null, legenda:''}, agenda:[], videos:[], preferencias:'', nivel:0, pin:''};
 let db = null, assets = null, tts = null, micOff = false, saving = Promise.resolve();
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 /* fotos da família (modo Quem é) desligadas por enquanto: dá trabalho configurar */
@@ -951,6 +965,7 @@ const subirFoto = async file => subirArquivo(await reduzir(file), 'a foto');
 /* ---------- área da família ---------- */
 function preencher() {
   $('nome').value = cfg.nome || '';
+  $('pinAdmin').value = cfg.pin || '';
   $('outroNome').value = cfg.casa.outroNome || '';
   $('legenda').value = cfg.lembranca.legenda || '';
   $('preferencias').value = cfg.preferencias || '';
@@ -978,6 +993,7 @@ function desenharLugares() {
 }
 function lerCampos() {
   cfg.nome = $('nome').value.trim();
+  cfg.pin = ($('pinAdmin').value || '').replace(/\D/g, '').slice(0, 4);
   cfg.casa.outroNome = $('outroNome').value.trim();
   cfg.lembranca.legenda = $('legenda').value.trim();
   cfg.preferencias = $('preferencias').value.trim();
@@ -1030,8 +1046,8 @@ $('testarMic').addEventListener('click', () => {
   try { r.start(); } catch (e) { status('Não consegui ligar o microfone.'); }
 });
 $('comecar').addEventListener('click', () => {
-  lerCampos(); salvar();
-  location.hash = 'sessao';
+  lerCampos(); salvar(); adminLiberado = false;
+  if (location.hash === '#sessao') rota(); else location.hash = 'sessao';
 });
 
 /* ---------- voz ---------- */
@@ -1312,7 +1328,7 @@ function mostrar() {
   if (s.k === 'inicio') {
     const h = new Date().getHours(), sauda = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
     falaAtual = `${sauda}${nome ? ', ' + nome : ''}! Vamos brincar um pouquinho?`;
-    trocarTela(CORES.inicio, `<div class="tela" style="justify-content:center"><div class="balao" style="align-self:stretch;margin-bottom:8px"><p id="fala">${esc(falaAtual)}</p></div><div class="capi-grande">${capi(230)}</div><div class="acoes" style="margin-top:8px;flex-direction:column;align-items:center">${botao('vamos', 'verde', 150, ICON.play, 'Vamos!', true)}<button class="btn" data-a="familia" style="background:transparent;border:none;text-decoration:underline;color:#3D4B59">Área da família</button></div></div>`);
+    trocarTela(CORES.inicio, `<div class="tela" style="justify-content:center"><div class="balao" style="align-self:stretch;margin-bottom:8px"><p id="fala">${esc(falaAtual)}</p></div><div class="capi-grande">${capi(230)}</div><div class="acoes" style="margin-top:8px;flex-direction:column;align-items:center">${botao('vamos', 'verde', 150, ICON.play, 'Vamos!', true)}</div></div><button class="engrenagem" id="btnAdmin" type="button" aria-label="Área da família: segure por 3 segundos"><svg class="anel" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/></svg><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3D4B59" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>`);
     return;
   }
   if (s.k === 'hoje') {
@@ -1588,7 +1604,7 @@ $('sessao').addEventListener('click', async e => {
   if (a === 'casa') { guardarSessao(); montarFila(); mostrar(); return; }
   if (a === 'curtir') { curtir(); return; }
   if (a === 'repetir') { if (!S.falando) { try { S.rec?.abort(); } catch (er) {} falar(falaAtual); } return; }
-  if (a === 'familia') { location.hash = 'familia'; return; }
+  if (a === 'familia') { return; }
   if (a === 'vamos') { avancar(); return; }
   if (a === 'pular') { if (s && !est.feito) registrar(s.k === 'quem' ? s.p.nome : s.k === 'lugar' ? s.l.resposta : s.k === 'oque' ? s.o.nome : s.k === 'serve' ? s.o.nome + ' (pra que serve)' : s.k, 'pulou'); avancar(); return; }
   if (a === 'terminar') { montarFila(); mostrar(); return; }
@@ -1633,9 +1649,34 @@ async function guardarSessao() {
 }
 
 /* ---------- navegação ---------- */
+let adminLiberado = false;
+function entrarAdmin() { adminLiberado = true; if (location.hash === '#familia') rota(); else location.hash = 'familia'; }
+function pedirAdmin() {
+  if (!cfg.pin) { entrarAdmin(); return; }
+  $('portaAdmin').hidden = false; $('pinPorta').value = ''; $('erroPorta').textContent = '';
+  setTimeout(() => $('pinPorta').focus(), 50);
+}
+document.body.insertAdjacentHTML('beforeend', '<div id="portaAdmin" hidden><div class="caixa"><p style="margin:0;font-size:20px;font-weight:700">Área da família</p><p style="margin:6px 0 0;font-size:15px;color:#5A6B7B">Digite a senha de 4 números.</p><input id="pinPorta" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off"><p id="erroPorta" style="margin:0 0 8px;color:#B3261E;font-size:15px;min-height:1.2em"></p><div class="linha" style="justify-content:flex-end"><button class="btn" id="cancelarPorta" type="button">Cancelar</button><button class="btn forte" id="okPorta" type="button">Entrar</button></div></div></div>');
+function conferirPorta() {
+  if ($('pinPorta').value === cfg.pin) { $('portaAdmin').hidden = true; entrarAdmin(); }
+  else { $('erroPorta').textContent = 'Senha errada.'; $('pinPorta').value = ''; }
+}
+$('okPorta').addEventListener('click', conferirPorta);
+$('pinPorta').addEventListener('input', () => { if ($('pinPorta').value.length === 4) conferirPorta(); });
+$('cancelarPorta').addEventListener('click', () => { $('portaAdmin').hidden = true; });
+/* engrenagem: só abre se segurar 3 segundos, para a pessoa não entrar sem querer */
+let seguraTimer = null;
+function soltarEngrenagem() { clearTimeout(seguraTimer); seguraTimer = null; $('btnAdmin')?.classList.remove('segurando'); }
+$('sessao').addEventListener('pointerdown', e => {
+  const b = e.target.closest('#btnAdmin'); if (!b) return;
+  e.preventDefault(); b.classList.add('segurando');
+  seguraTimer = setTimeout(() => { soltarEngrenagem(); pedirAdmin(); }, 3000);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => $('sessao').addEventListener(t, e => { if (seguraTimer && (t !== 'pointerleave' || e.target.closest('#btnAdmin'))) soltarEngrenagem(); }));
+$('sessao').addEventListener('contextmenu', e => { if (e.target.closest('#btnAdmin')) e.preventDefault(); });
 function rota() {
   const h = location.hash.replace('#', '');
-  const sessao = h === 'sessao';
+  const sessao = h !== 'familia' || !adminLiberado;
   $('sessao').hidden = !sessao; $('familia').hidden = !!sessao;
   if (sessao) { montarFila(); mostrar(); } else { pararTudo(); preencher(); }
 }

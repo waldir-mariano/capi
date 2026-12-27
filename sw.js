@@ -1,5 +1,5 @@
 /* Capi: guarda o app no aparelho para abrir sem internet. Ao publicar versão nova, mude o número. */
-const VERSAO = 'capi-v1';
+const VERSAO = 'capi-v2';
 const ARQUIVOS = ['./', 'index.html', 'manifest.webmanifest', 'icone-180.png', 'icone-192.png', 'icone-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSAO).map(k => caches.delete(k))))); self.clients.claim(); });
