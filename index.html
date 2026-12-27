@@ -187,7 +187,7 @@ body.com-som #familia{padding-top:116px}
   <section class="bloco">
     <h2>Voz e microfone</h2>
     <p class="dica" id="dicaVoz">Ative o microfone uma vez, antes de entregar o tablet. Se o navegador perguntar, toque em Permitir; a página pode recarregar. O microfone funciona no Chrome pelo site claude.ai. Nos apps do Claude, a pessoa responde tocando na tela.</p>
-    <div class="linha"><div class="campo"><label for="velocidade">Velocidade da fala</label><input id="velocidade" type="range" min="0.7" max="1.1" step="0.05" value="0.85"></div><button class="btn" id="testarVoz" type="button">Ouvir a Capi</button><button class="btn" id="testarMic" type="button">Ativar o microfone</button></div>
+    <div class="linha"><div class="campo"><label for="velocidade">Velocidade da fala</label><input id="velocidade" type="range" min="0.8" max="1.3" step="0.05" value="1"></div><button class="btn" id="testarVoz" type="button">Ouvir a Capi</button><button class="btn" id="testarMic" type="button">Ativar o microfone</button></div>
   </section>
 
   <section class="bloco">
@@ -212,7 +212,7 @@ const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','ag
 const CORES = {inicio:'#FFE9A8', hoje:'#CFE8FF', quem:'#FFD9C2', lugar:'#D8F0FF', casa:'#CFF3E0', oque:'#FFF1C9', quebra:'#E2F5D3', cafe:'#FFE3EC', video:'#DCE3FF', lembranca:'#E6DBFF', paisagem:'#FFE7D1', versiculo:'#E3EEDB', selfie:'#FFE0EA', filme:'#FFE6D6', som:'#DDEBFF', conta:'#FFEFD2', raspa:'#ECE2FF', corpo:'#D6F3E4', serve:'#FFE4C4', fim:'#FFE9A8'};
 const PERGUNTAS_LUGAR = ['Em que cidade você nasceu?', 'Em que cidade você mora hoje?', '', '', ''];
 
-let cfg = {nome:'', rate:0.85, pessoas:[], lugares:[], casa:{banheiro:null, outro:null, outroNome:''}, lembranca:{foto:null, legenda:''}, agenda:[], videos:[], preferencias:'', nivel:0, pin:''};
+let cfg = {nome:'', rate:1, pessoas:[], lugares:[], casa:{banheiro:null, outro:null, outroNome:''}, lembranca:{foto:null, legenda:''}, agenda:[], videos:[], preferencias:'', nivel:0, pin:''};
 let db = null, assets = null, tts = null, micOff = false, saving = Promise.resolve();
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 /* fotos da família (modo Quem é) desligadas por enquanto: dá trabalho configurar */
@@ -648,11 +648,62 @@ function destravarAudio() {
 }
 ['pointerdown', 'touchend', 'click'].forEach(ev => addEventListener(ev, destravarAudio, {passive: true, capture: true}));
 /* 5. sons de toque: curtir, festa do acerto e raspar */
-function somCurtir() { const c = audio(); if (!c) return; const t = c.currentTime + .01; tom(c, c.destination, 880, t, .12, 'sine', .25); tom(c, c.destination, 1320, t + .07, .18, 'sine', .22); }
+/* saída com compressor: deixa os sons altos sem estourar */
+function saida(c) {
+  if (c.__saida) return c.__saida;
+  const k = c.createDynamicsCompressor(); k.threshold.value = -14; k.knee.value = 10; k.ratio.value = 6; k.attack.value = .003; k.release.value = .2;
+  const g = c.createGain(); g.gain.value = 1; k.connect(g); g.connect(c.destination); return (c.__saida = k);
+}
+/* coração: sininho alegre e brilhante (sol, si, ré, sol) */
+function somCurtir() {
+  const c = audio(); if (!c) return; const d = saida(c), t = c.currentTime + .01;
+  [784, 988, 1175, 1568].forEach((f, i) => { tom(c, d, f, t + i * .07, .9, 'sine', .55, .005); tom(c, d, f * 2, t + i * .07, .4, 'sine', .14, .005); tom(c, d, f * 3.01, t + i * .07, .25, 'sine', .06, .005); });
+  for (let i = 0; i < 6; i++) tom(c, d, 2600 + Math.random() * 1800, t + .3 + Math.random() * .4, .25, 'sine', .12);
+}
+/* palmas e ovação da plateia (sintetizadas, sem arquivos) */
+let bufPalmas = null;
+function gerarPalmas(c) {
+  if (bufPalmas && bufPalmas.sampleRate === c.sampleRate) return bufPalmas;
+  const sr = c.sampleRate, dur = 3.6, n = Math.floor(sr * dur), b = c.createBuffer(2, n, sr);
+  const L = b.getChannelData(0), R = b.getChannelData(1);
+  for (let p = 0; p < 34; p++) { /* 34 pessoas batendo palmas, cada uma no seu ritmo */
+    const ritmo = .17 + Math.random() * .1, lado = Math.random(), forca = .35 + Math.random() * .65; let t = Math.random() * .25;
+    while (t < dur - .05) {
+      const env = Math.min(1, t / .25) * (t > 2.2 ? Math.max(0, 1 - (t - 2.2) / 1.3) : 1), i0 = Math.floor(t * sr), len = Math.floor(sr * (.012 + Math.random() * .01));
+      for (let i = 0; i < len && i0 + i < n; i++) { const v = (Math.random() * 2 - 1) * Math.exp(-i / (len / 4)) * forca * env * .5; L[i0 + i] += v * (1 - lado * .6); R[i0 + i] += v * (.4 + lado * .6); }
+      t += ritmo * (.85 + Math.random() * .3);
+    }
+  }
+  return (bufPalmas = b);
+}
+function somAplausos() {
+  const c = audio(); if (!c) return; const d = saida(c), t = c.currentTime + .02;
+  const src = c.createBufferSource(); src.buffer = gerarPalmas(c);
+  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1700; bp.Q.value = .7;
+  const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 500;
+  const gp = c.createGain(); gp.gain.value = 1.6; src.connect(hp); hp.connect(bp); bp.connect(gp); gp.connect(d); src.start(t);
+  /* ovação: vozes da plateia ("êêê!") subindo e um murmúrio de multidão */
+  for (let v = 0; v < 14; v++) {
+    const f0 = 170 + Math.random() * 230, o = c.createOscillator(), vib = c.createOscillator(), vg = c.createGain(), g = c.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * (1.25 + Math.random() * .25), t + .6); o.frequency.linearRampToValueAtTime(f0 * 1.1, t + 2.6);
+    vib.frequency.value = 5 + Math.random() * 2; vg.gain.value = f0 * .025; vib.connect(vg); vg.connect(o.frequency);
+    const f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter(); f1.type = f2.type = 'bandpass'; f1.frequency.value = 600 + Math.random() * 150; f2.frequency.value = 1900 + Math.random() * 400; f1.Q.value = 6; f2.Q.value = 7;
+    const ini = t + Math.random() * .25, pico = .05 + Math.random() * .04;
+    g.gain.setValueAtTime(.0001, ini); g.gain.exponentialRampToValueAtTime(pico, ini + .25); g.gain.setValueAtTime(pico, ini + 1.2); g.gain.exponentialRampToValueAtTime(.0001, ini + 2.4 + Math.random() * .6);
+    o.connect(f1); o.connect(f2); f1.connect(g); f2.connect(g); g.connect(d); o.start(ini); vib.start(ini); o.stop(ini + 3.2); vib.stop(ini + 3.2);
+  }
+  for (let w = 0; w < 3; w++) { /* assobios de "uhuu" */
+    const o = c.createOscillator(), g = c.createGain(), ini = t + .2 + Math.random() * .8; o.type = 'sine';
+    o.frequency.setValueAtTime(1400, ini); o.frequency.exponentialRampToValueAtTime(2400 + Math.random() * 500, ini + .35); o.frequency.exponentialRampToValueAtTime(1600, ini + .7);
+    g.gain.setValueAtTime(.0001, ini); g.gain.exponentialRampToValueAtTime(.12, ini + .08); g.gain.exponentialRampToValueAtTime(.0001, ini + .75); o.connect(g); g.connect(d); o.start(ini); o.stop(ini + .8);
+  }
+  ruidoFiltrado(c, d, t, 3, 'lowpass', 900, .18, .7);
+}
+
 function somFesta() {
-  const c = audio(); if (!c) return; const t = c.currentTime + .02;
-  [523, 659, 784, 1047, 1319].forEach((f, i) => tom(c, c.destination, f, t + i * .09, .35, 'triangle', .18));
-  for (let i = 0; i < 10; i++) tom(c, c.destination, 2000 + Math.random() * 2500, t + .45 + Math.random() * .8, .12, 'sine', .07);
+  const c = audio(); if (!c) return; const d = saida(c), t = c.currentTime + .02;
+  [523, 659, 784, 1047, 1319].forEach((f, i) => tom(c, d, f, t + i * .09, .35, 'triangle', .22));
+  somAplausos();
 }
 let ultimaRaspada = 0;
 function somRaspar() { const agora = performance.now(); if (agora - ultimaRaspada < 70) return; ultimaRaspada = agora; const c = audio(); if (!c) return; ruidoFiltrado(c, c.destination, c.currentTime, .08, 'bandpass', 2200 + Math.random() * 1600, .12, 1.5); }
@@ -750,7 +801,7 @@ function revelarRaspa() { const cv = $('raspaTela'); if (cv) { cv.style.transiti
 
 /* ===== Mexer o corpo: alongamento sentado, guiado pela Capi ===== */
 const MOVIMENTOS = [
-  {id: 'bracos', fala: 'Vamos mexer o corpo, sentadinha mesmo. Levanta os braços bem alto… e desce devagar.'},
+  {id: 'bracos', fala: 'Levanta os braços bem alto… e desce devagar.'},
   {id: 'ombros', fala: 'Agora gira os ombros pra trás, bem devagar.'},
   {id: 'maos', fala: 'Estica os braços pra frente. Abre e fecha as mãos.'},
   {id: 'cabeca', fala: 'Vira a cabeça devagar para um lado… e para o outro.'},
@@ -896,21 +947,50 @@ async function gravarFilme(g) {
 }
 
 /* quebra-cabeça: imagem sorteada (paisagem nova, foto da família ou desenho), recorte sorteado
-   e dificuldade que se ajusta: 4, 6, 8, 9 e 12 peças */
-const NIVEIS = [[2, 2], [3, 2], [4, 2], [3, 3], [4, 3]];
+   sempre com 4 peças */
+const NIVEIS = [[2, 2]]; /* no máximo 4 peças */
 const nivelQuebra = () => Math.max(0, Math.min(NIVEIS.length - 1, Number(cfg.nivel) || 0));
 function novoQuebra() {
   const nv = nivelQuebra(), [cols, rows] = NIVEIS[nv], x = Math.random();
   const fotos = cfg.pessoas.filter(p => p.foto && fotoUrl(p.foto));
   let base;
-  if (fotos.length && x < .25) { const p = fotos[Math.floor(Math.random() * fotos.length)]; base = {nome: `a foto de ${p.nome}`, url: fotoUrl(p.foto), w: 400, h: 300}; }
-  else if (x < .4) { const c = QUEBRAS[Math.floor(Math.random() * QUEBRAS.length)]; base = {nome: c.nome, url: svgUrl(c.svg), w: c.w, h: c.h}; }
+  if (FAMILIA_ATIVA && fotos.length && x < .25) { const p = fotos[Math.floor(Math.random() * fotos.length)]; base = {nome: `a foto de ${p.nome}`, url: fotoUrl(p.foto), w: 400, h: 300}; }
+  else if (x < .5) { const o = proxObjQuebra(); base = {nome: o.nome, url: svgUrl(objetoQuebra(o)), w: 300, h: 300}; }
+  else if (x < .65) { const c = proxDesenhoQuebra(); base = {nome: c.nome, url: svgUrl(c.svg), w: c.w, h: c.h}; }
   else { const pp = novaPaisagem(); base = {nome: NOME_PAISAGEM[pp.tipo], url: svgUrl(paisagem(pp.seed, pp).svg), w: 400, h: 300}; }
   const r = rng(sorteio()), hz = [], vt = [];
   for (let i = 0; i < 24; i++) { hz.push(r() < .5 ? 1 : -1); vt.push(r() < .5 ? 1 : -1); }
   return Object.assign(base, {cols, rows, hz, vt, nivel: nv});
 }
 const svgUrl = s => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
+const FUNDOS_QUEBRA = ['#FFF1C9', '#D8F0FF', '#E2F5D3', '#FFE3EC', '#E6DBFF', '#FFE3B3', '#CFF3E0'];
+function objetoQuebra(o) {
+  const miolo = o.svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, ''), fundo = FUNDOS_QUEBRA[Math.floor(Math.random() * FUNDOS_QUEBRA.length)];
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="-12 -12 144 144"><rect x="-12" y="-12" width="144" height="144" fill="${fundo}"/>${miolo}</svg>`;
+}
+let proxObjQuebra = null, proxDesenhoQuebra = null;
+/* "E agora?": situações do dia a dia; a pessoa diz (ou toca) o que vem em seguida. Sorteadas sem repetir. */
+const ROTINAS = [
+  {item: 'café', pergunta: 'Bora fazer um cafezinho? A água já ferveu e o filtro está pronto. E agora?', dados: ['d:chaleira', 'd:filtro'], certo: {img: 'd:po', rotulo: 'pó de café', alvos: ['po', 'cafe', 'po de cafe']}, errado: {img: 'uma xícara', dica: 'Hum, a xícara fica para o final! Antes a gente põe o pó no filtro.'}, insistir: 'Hum, o que a gente põe no filtro agora?', acerto: 'Isso mesmo! Agora é só passar a água. Que cheirinho bom!', tempo: 'Agora vai o pó de café no filtro! Depois a gente faz de novo.'},
+  {item: 'escovar os dentes', pergunta: 'Hora de escovar os dentes! Já peguei a escova. O que eu ponho nela?', dados: ['uma escova de dentes'], certo: {img: 'uma pasta de dente', rotulo: 'pasta de dente', alvos: ['pasta', 'pasta de dente', 'creme dental', 'creme', 'colgate']}, errado: {img: 'um garfo', dica: 'Garfo é pra comer! Na escova vai a pasta de dente.'}, insistir: 'O que vai em cima da escova?', acerto: 'Isso! Agora é escovar bem direitinho.', tempo: 'Na escova vai a pasta de dente!'},
+  {item: 'lavar o rosto', pergunta: 'Lavei o rosto com sabonete. E agora, pra secar, o que eu pego?', dados: ['um sabonete', 'um espelho'], certo: {img: 'uma toalha', rotulo: 'toalha', alvos: ['toalha', 'toalhinha', 'secar']}, errado: {img: 'uma vassoura', dica: 'Vassoura é pra varrer! Pra secar o rosto é a toalha.'}, insistir: 'O que a gente usa pra secar o rosto?', acerto: 'Isso! Rostinho sequinho e cheiroso.', tempo: 'Pra secar o rosto, a gente usa a toalha!'},
+  {item: 'chuva', pergunta: 'Começou a chover e eu preciso sair. O que eu levo?', dados: ['uma porta'], certo: {img: 'um guarda-chuva', rotulo: 'guarda-chuva', alvos: ['guarda chuva', 'guarda-chuva', 'sombrinha', 'guarda']}, errado: {img: 'os óculos', dica: 'Óculos não segura a chuva! Leva o guarda-chuva.'}, insistir: 'O que protege da chuva?', acerto: 'Isso! Com o guarda-chuva ninguém se molha.', tempo: 'Na chuva, a gente leva o guarda-chuva!'},
+  {item: 'dormir', pergunta: 'Já é noite e deu soninho. Apaguei a luz. Agora eu vou para onde?', dados: ['uma lâmpada', 'um travesseiro'], certo: {img: 'uma cama', rotulo: 'cama', alvos: ['cama', 'deitar', 'dormir', 'quarto']}, errado: {img: 'uma bicicleta', dica: 'De noite não é hora de pedalar! Vamos pra cama.'}, insistir: 'Onde a gente dorme?', acerto: 'Isso! Boa noite, durma bem.', tempo: 'Na hora do sono, a gente vai pra cama!'},
+  {item: 'varrer', pergunta: 'Varri a casa toda e juntei a sujeira. Onde eu jogo?', dados: ['uma vassoura', 'um rodo'], certo: {img: 'uma lixeira', rotulo: 'lixeira', alvos: ['lixeira', 'lixo', 'cesto', 'lata de lixo']}, errado: {img: 'uma geladeira', dica: 'Na geladeira, não! A sujeira vai pra lixeira.'}, insistir: 'Onde vai a sujeira?', acerto: 'Isso! Casa limpinha.', tempo: 'A sujeira vai pra lixeira!'},
+  {item: 'regar a planta', pergunta: 'A plantinha está com sede! O que eu uso pra dar água pra ela?', dados: ['um vaso de planta'], certo: {img: 'um regador', rotulo: 'regador', alvos: ['regador', 'agua', 'regar', 'molhar']}, errado: {img: 'um pente', dica: 'Pente é pro cabelo! Pra planta, o regador.'}, insistir: 'Com o que a gente rega a planta?', acerto: 'Isso! A plantinha agradece.', tempo: 'A gente rega a planta com o regador!'},
+  {item: 'ler', pergunta: 'Quero ler o livro, mas as letrinhas estão pequenas. O que eu ponho?', dados: ['um livro'], certo: {img: 'os óculos', rotulo: 'óculos', alvos: ['oculos', 'oculo', 'lente']}, errado: {img: 'um chinelo', dica: 'Chinelo é pro pé! Pra ler, os óculos.'}, insistir: 'O que ajuda a enxergar as letras?', acerto: 'Isso! Agora dá pra ler tudinho.', tempo: 'Pra ler melhor, a gente põe os óculos!'},
+  {item: 'pendurar a roupa', pergunta: 'Lavei a roupa e vou pendurar no varal. O que segura a roupa lá?', dados: ['uma camisa', 'um balde'], certo: {img: 'um prendedor de roupa', rotulo: 'prendedor', alvos: ['prendedor', 'pregador', 'grampo', 'prendedor de roupa']}, errado: {img: 'uma colher', dica: 'Colher é pra comer! No varal vai o prendedor.'}, insistir: 'O que prende a roupa no varal?', acerto: 'Isso! Agora é só esperar secar.', tempo: 'No varal, a roupa fica presa com o prendedor!'},
+  {item: 'trancar a casa', pergunta: 'Vou sair e quero trancar a porta. O que eu preciso?', dados: ['uma porta', 'um cadeado'], certo: {img: 'uma chave', rotulo: 'chave', alvos: ['chave', 'chaves', 'chaveiro']}, errado: {img: 'uma banana', dica: 'Banana é pra comer! Pra trancar, a chave.'}, insistir: 'Com o que a gente tranca a porta?', acerto: 'Isso! Casa trancadinha.', tempo: 'Pra trancar a porta, a gente usa a chave!'},
+  {item: 'tomar sopa', pergunta: 'A sopa já está no prato, quentinha. Com o que eu tomo?', dados: ['um prato', 'uma panela'], certo: {img: 'uma colher', rotulo: 'colher', alvos: ['colher', 'colherada', 'colherzinha']}, errado: {img: 'uma tesoura', dica: 'Tesoura não! Sopa a gente toma de colher.'}, insistir: 'O que a gente usa pra tomar sopa?', acerto: 'Isso! Bom apetite.', tempo: 'Sopa a gente toma de colher!'},
+  {item: 'pentear', pergunta: 'Acordei com o cabelo todo bagunçado. O que eu uso?', dados: ['um despertador', 'um espelho'], certo: {img: 'um pente', rotulo: 'pente', alvos: ['pente', 'escova', 'pentear', 'escova de cabelo']}, errado: {img: 'um martelo', dica: 'Martelo, não! Pro cabelo é o pente.'}, insistir: 'Com o que a gente penteia o cabelo?', acerto: 'Isso! Cabelo arrumadinho.', tempo: 'Pra arrumar o cabelo, a gente usa o pente!'},
+  {item: 'aniversário', pergunta: 'Hoje é aniversário! O bolo está na mesa. O que falta pôr em cima?', dados: ['um bolo', 'um presente'], certo: {img: 'uma vela', rotulo: 'vela', alvos: ['vela', 'velinha', 'velas']}, errado: {img: 'um sapato', dica: 'Sapato no bolo, não! Vai a velinha.'}, insistir: 'O que a gente acende no bolo?', acerto: 'Isso! Agora é cantar parabéns!', tempo: 'No bolo de aniversário vai a velinha!'},
+  {item: 'telefonar', pergunta: 'Estou com saudade da família e quero conversar com eles. O que eu pego?', dados: ['uma carta'], certo: {img: 'um telefone', rotulo: 'telefone', alvos: ['telefone', 'celular', 'ligar', 'telefonar']}, errado: {img: 'um regador', dica: 'Regador é pra planta! Pra conversar, o telefone.'}, insistir: 'Com o que a gente liga pra alguém?', acerto: 'Isso! Uma ligação sempre alegra.', tempo: 'Pra conversar de longe, a gente usa o telefone!'},
+  {item: 'frio', pergunta: 'Está fazendo friozinho e meus pés estão gelados. O que eu calço?', dados: ['um termômetro'], certo: {img: 'uma meia', rotulo: 'meia', alvos: ['meia', 'meias', 'meinha']}, errado: {img: 'um ventilador', dica: 'Ventilador deixa mais frio! Pros pés, a meia.'}, insistir: 'O que esquenta os pés?', acerto: 'Isso! Pezinho quentinho.', tempo: 'Pra esquentar os pés, a gente põe meia!'}
+];
+let proxRotina = null;
+const imgRotina = (k, tam) => k.startsWith('d:') ? DESENHOS[k.slice(2)].replace(/width="\d+" height="\d+"/, `width="${tam}" height="${tam}"`) : objetoSvg(k).replace('width="88%" height="88%"', `width="${tam}" height="${tam}"`);
+const rotuloObj = k => k.replace(/^(um|uma|os|as|o|a) /, '');
+
 
 /* ---------- dados ---------- */
 /* Modo local (fora do Claude, por exemplo no GitHub Pages): configurações no localStorage e
@@ -965,7 +1045,7 @@ function preencher() {
   $('outroNome').value = cfg.casa.outroNome || '';
   $('legenda').value = cfg.lembranca.legenda || '';
   $('preferencias').value = cfg.preferencias || '';
-  $('velocidade').value = cfg.rate || 0.85;
+  $('velocidade').value = cfg.rate || 1;
   [0, 1].forEach(i => { const a = cfg.agenda[i] || {}; $('hora' + (i + 1)).value = a.hora || ''; $('texto' + (i + 1)).value = a.texto || ''; });
   desenharPessoas(); desenharVideos(); desenharLugares();
   previa('prevBanheiro', cfg.casa.banheiro, 'banheiro'); previa('prevOutro', cfg.casa.outro, 'outro cômodo'); previa('prevLembranca', cfg.lembranca.foto, 'foto antiga');
@@ -993,7 +1073,7 @@ function lerCampos() {
   cfg.casa.outroNome = $('outroNome').value.trim();
   cfg.lembranca.legenda = $('legenda').value.trim();
   cfg.preferencias = $('preferencias').value.trim();
-  cfg.rate = Number($('velocidade').value) || 0.85;
+  cfg.rate = Number($('velocidade').value) || 1;
   cfg.agenda = [1, 2].map(i => ({hora: $('hora' + i).value, texto: $('texto' + i).value.trim()})).filter(a => a.hora && a.texto);
   cfg.lugares = PERGUNTAS_LUGAR.map((_, i) => ({pergunta: $('lugarP' + i).value.trim(), resposta: $('lugarR' + i).value.trim()}));
 }
@@ -1059,7 +1139,7 @@ async function falar(texto) {
   try { speechSynthesis.cancel(); } catch (e) {}
   let feito = false;
   if (tts && !ttsBloqueado) {
-    try { await tts.speak(texto, {language: 'pt-BR', rate: cfg.rate || 0.85}); feito = true; }
+    try { await tts.speak(texto, {language: 'pt-BR', rate: cfg.rate || 1}); feito = true; }
     catch (e) {
       const c = e && e.code;
       if (c === 'stopped' || id !== falaId) { if (id === falaId) marcarFala(false); return; }
@@ -1068,7 +1148,7 @@ async function falar(texto) {
   }
   if (id !== falaId) return;
   if (!feito && window.speechSynthesis) {
-    await new Promise(res => { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(texto); u.lang = 'pt-BR'; const v = vozPt(); if (v) u.voice = v; u.rate = cfg.rate || 0.85; u.onend = u.onerror = res; speechSynthesis.speak(u); setTimeout(res, 800 + texto.length * 95); });
+    await new Promise(res => { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(texto); u.lang = 'pt-BR'; const v = vozPt(); if (v) u.voice = v; u.rate = cfg.rate || 1; u.onend = u.onerror = res; speechSynthesis.speak(u); setTimeout(res, 800 + texto.length * 85 / (cfg.rate || 1)); });
     feito = true;
   }
   if (!feito) await dormir(400 + texto.length * 60);
@@ -1091,7 +1171,7 @@ function escutar(g, alvos) {
     let silencio = 0;
     const iniciar = () => {
       if (g !== S.gen || est.feito) return res({cancel: true});
-      if (S.falando) return setTimeout(iniciar, 300);
+      if (S.falando) return setTimeout(iniciar, 100);
       const r = new SR(); S.rec = r; r.lang = 'pt-BR'; r.interimResults = false; r.maxAlternatives = 5; r.continuous = false;
       let terminou = false;
       r.onresult = e => {
@@ -1102,7 +1182,7 @@ function escutar(g, alvos) {
         res({ok, texto});
       };
       r.onerror = e => { if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) { terminou = true; micOff = true; res({off: true}); } };
-      r.onend = () => { if (S.rec === r) S.rec = null; if (terminou) return; silencio++; if (silencio >= 2) return res({silencio: true}); setTimeout(iniciar, 250); };
+      r.onend = () => { if (S.rec === r) S.rec = null; if (terminou) return; silencio++; if (silencio >= 2) return res({silencio: true}); setTimeout(iniciar, 80); };
       try { r.start(); } catch (e) { micOff = true; res({off: true}); }
     };
     iniciar();
@@ -1116,6 +1196,7 @@ const embaralhar = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0
 const sorteio = () => Math.floor(Math.random() * 1e9);
 const baralho = lista => { let pilha = []; return evitar => { if (!pilha.length) pilha = embaralhar(lista); let o = pilha.pop(); if (o === evitar && pilha.length) { const p = pilha.pop(); pilha.unshift(o); o = p; } return o; }; };
 const proxObjeto = baralho(OBJETOS), proxServe = baralho(OBJETOS_SERVE), proxVersiculo = baralho(VERSICULOS), proxSom = baralho(SONS);
+proxObjQuebra = baralho(OBJETOS); proxDesenhoQuebra = baralho(QUEBRAS); proxRotina = baralho(ROTINAS);
 const outro = (lista, atual) => { const op = lista.filter(x => x !== atual); return op[Math.floor(Math.random() * op.length)] || atual; };
 /* uma rodada de atividades; ao terminar, começa outra (loop infinito) */
 function montarRodada() {
@@ -1124,7 +1205,7 @@ function montarRodada() {
   const pool = embaralhar(cfg.videos).map(v => ({v}));
   return [...(rodada % 3 === 0 ? [{k: 'hoje'}] : []), ...ps.map(p => ({k: 'quem', p})), ...ls.map(l => ({k: 'lugar', l})),
     ...(cfg.casa.banheiro && cfg.casa.outro ? [{k: 'casa'}] : []), ...(() => { const o1 = proxObjeto(); return [{k: 'oque', o: o1}, {k: 'serve', o: proxServe(o1)}]; })(), {k: 'conta'}, {k: 'som', som: proxSom()},
-    {k: 'quebra'}, {k: 'cafe'}, {k: 'raspa', p: novaPaisagem()}, {k: 'paisagem', p: novaPaisagem()}, {k: 'versiculo', v: proxVersiculo(), p: novaPaisagem()}, {k: 'corpo'}, rodada % 2 === 0 ? {k: 'selfie'} : {k: 'filme', tema: temaFilme()}, {k: 'video', pool, vi: 0},
+    ...(rodada % 2 === 0 ? [{k: 'quebra'}] : []), {k: 'cafe', r: proxRotina()}, {k: 'raspa', p: novaPaisagem()}, {k: 'paisagem', p: novaPaisagem()}, {k: 'versiculo', v: proxVersiculo(), p: novaPaisagem()}, ...(rodada % 2 === 1 ? [{k: 'corpo'}] : []), rodada % 2 === 0 ? {k: 'selfie'} : {k: 'filme', tema: temaFilme()}, {k: 'video', pool, vi: 0},
     ...(cfg.lembranca.foto ? [{k: 'lembranca'}] : [])];
 }
 /* lugares: no máximo 2 perguntas por dia, uma por rodada, sem repetir a mesma pergunta no dia */
@@ -1179,14 +1260,14 @@ function congelarBarra() {
   a.style.transition = 'none'; a.style.width = w + '%'; void a.offsetWidth;
 }
 function esgotou(g) {
-  const s = est.s;
+  const s = est.s; if (!['paisagem', 'versiculo', 'video', 'hoje'].includes(s.k)) acertosSeguidos = 0;
   if (s.k === 'conta') { const c = s.c, ic = c.lados.indexOf(c.alvo); document.querySelectorAll('.cartao').forEach((el, j) => el.classList.toggle('destaque', j === ic)); registrar(nomeConj(c.alvo, c.forma), 'acabou o tempo'); return concluir(g, `Esse aqui tem ${nomeConj(c.alvo, c.forma)}: ${contar(c.alvo)}!`); }
   if (s.k === 'raspa') { revelarRaspa(); return concluir(g, `Olha que bonito: ${NOME_PAISAGEM[s.p.tipo]}!`); }
   if (s.k === 'corpo') return concluir(g, 'Muito bem! O corpo agradece.');
   if (s.k === 'selfie' || s.k === 'filme') { if (est.ocupado) return; registrar(s.k, 'não quis agora'); return concluir(g, s.k === 'selfie' ? 'Tudo bem, outra hora a gente tira!' : 'Tudo bem, outra hora a gente grava!'); }
   if (['quem', 'lugar', 'oque', 'serve', 'som'].includes(s.k)) { const d = dadosPergunta(s); registrar(d.item, 'acabou o tempo'); if (!s.retry && s.k === 'quem') reforcar(s); mostrarLugar(); return concluir(g, d.tempo); }
   if (s.k === 'casa') { document.querySelectorAll('.cartao').forEach(c => c.classList.toggle('destaque', c.dataset.a === 'c-banheiro')); registrar('banheiro', 'acabou o tempo'); return concluir(g, 'O banheiro é este aqui, ó! Depois a gente treina de novo.'); }
-  if (s.k === 'cafe') { document.querySelectorAll('.cartao').forEach(c => c.classList.toggle('destaque', c.dataset.a === 'cf-po')); registrar('café', 'acabou o tempo'); return concluir(g, 'Agora vai o pó de café no filtro! Depois a gente faz de novo.'); }
+  if (s.k === 'cafe') { document.querySelectorAll('.cartao').forEach(c => c.classList.toggle('destaque', c.dataset.a === 'cf-certo')); registrar(s.r.item, 'acabou o tempo'); return concluir(g, s.r.tempo); }
   if (s.k === 'quebra') { registrar(est.q.nome, 'acabou o tempo'); cfg.nivel = Math.max(0, nivelQuebra() - 1); salvar(); return concluir(g, 'Tudo bem, outra hora a gente termina!'); }
   if (s.k === 'lembranca') return concluir(g, 'Tudo bem! Outro dia você me conta.');
   return concluir(g, null, 600);
@@ -1227,8 +1308,11 @@ async function concluir(g, texto, espera = 700) {
   falaId++; try { tts?.stop().catch(() => {}); } catch (e) {} try { speechSynthesis.cancel(); } catch (e) {} marcarFala(false);
   congelarBarra();
   trocarAcoes(CURTIVEIS.includes(est.s.k) ? curtirAcoes() : soPular());
+  const elogio = acertosSeguidos >= 3;
+  if (elogio) acertosSeguidos = 0;
   if (texto) await diga(texto);
   if (!vivo(g)) return;
+  if (elogio) { await dormir(300); if (!vivo(g)) return; carnaval(); acertosSeguidos = 0; await diga(`Você está indo muito bem${cfg.nome ? ', ' + cfg.nome : ''}! Parabéns!`); if (!vivo(g)) return; }
   const a = $('atual'); if (a) { a.style.transition = `width ${espera}ms linear`; a.style.width = '100%'; }
   await dormir(espera);
   if (vivo(g)) avancar();
@@ -1236,7 +1320,9 @@ async function concluir(g, texto, espera = 700) {
 function avancar() { pos++; if (pos >= fila.length) { guardarSessao(); salvar(); rodada++; fila = montarRodada(); pos = 0; } mostrar(); }
 function registrar(item, resultado) { resultados.push({tipo: est.s.k, item, resultado, quando: new Date().toISOString()}); }
 /* acerto: papel picado, serpentinas e estrelas caindo pela tela, como no carnaval */
+let acertosSeguidos = 0;
 function carnaval() {
+  acertosSeguidos++;
   document.getElementById('carnaval')?.remove(); somFesta();
   const cores = ['#FF6B81', '#FFC928', '#2F7DE1', '#2E9E5B', '#B57BFF', '#FF8C42', '#E3463C', '#7CC4F5'], c = () => cores[Math.floor(Math.random() * cores.length)], R = (a, b) => a + Math.random() * (b - a);
   let h = '';
@@ -1294,7 +1380,7 @@ async function fluxoPergunta(g, pergunta) {
   await diga(pergunta); if (!vivo(g)) return;
   if (!podeOuvir()) { trocarAcoes(acoesToque()); return; }
   while (vivo(g) && !est.feito) {
-    await dormir(1000); if (!vivo(g) || est.feito) return;
+    await dormir(150); if (!vivo(g) || est.feito) return;
     ouvindoUI(true);
     const r = await escutar(g, dadosPergunta(est.s).alvos);
     ouvindoUI(false);
@@ -1309,7 +1395,7 @@ async function fluxoPergunta(g, pergunta) {
 async function fluxoCartoes(g, pergunta, alvos, insistir, acertar) {
   await diga(pergunta); if (!vivo(g) || !podeOuvir()) return;
   while (vivo(g) && !est.feito) {
-    await dormir(1000); if (!vivo(g) || est.feito) return;
+    await dormir(150); if (!vivo(g) || est.feito) return;
     ouvindoUI(true); const r = await escutar(g, alvos); ouvindoUI(false);
     if (!vivo(g) || est.feito || r.cancel || r.off) return;
     if (r.ok) return acertar();
@@ -1394,13 +1480,15 @@ function mostrar() {
     diga(t); return;
   }
   if (s.k === 'corpo') {
-    moldura(CORES.corpo, conversa(MOVIMENTOS[0].fala), `<div class="figura" id="figura">${figura('bracos')}</div><p id="contagem" class="contagem" aria-hidden="true"></p>`, soPular());
+    if (!s.movs) s.movs = embaralhar(MOVIMENTOS).slice(0, 3);
+    const abre = ['Vamos mexer o corpo, sentadinha mesmo.', 'Hora de espreguiçar, sem sair da cadeira.', 'Bora alongar um pouquinho, sentadinha.'][Math.floor(Math.random() * 3)];
+    moldura(CORES.corpo, conversa(abre), `<div class="figura" id="figura">${figura(s.movs[0].id)}</div><p id="contagem" class="contagem" aria-hidden="true"></p>`, soPular());
     cronometro(g, TEMPO.corpo, () => esgotou(g));
     (async () => {
-      for (const m of MOVIMENTOS) {
+      for (const [i, m] of s.movs.entries()) {
         if (!vivo(g) || est.feito) return;
         const fig = $('figura'); if (fig) fig.innerHTML = figura(m.id);
-        await diga(m.fala); if (!vivo(g) || est.feito) return;
+        await diga(i === 0 ? abre + ' ' + m.fala.replace(/^Agora /, '').replace(/^./, c => c.toUpperCase()) : m.fala); if (!vivo(g) || est.feito) return;
         const fala = falar('Um… dois… três… quatro.');
         for (const nmr of ['1', '2', '3', '4']) { const c = $('contagem'); if (c) c.textContent = nmr; await dormir(1000); if (!vivo(g) || est.feito) return; }
         await fala; const c = $('contagem'); if (c) c.textContent = ''; await dormir(400);
@@ -1418,10 +1506,13 @@ function mostrar() {
     fluxoCartoes(g, t, ['banheiro'], 'Hum, me mostra: qual dessas é o banheiro?', () => acertarCasa(g)); return;
   }
   if (s.k === 'cafe') {
-    const t = 'Bora fazer um cafezinho? A água já ferveu e o filtro está pronto. E agora?';
-    moldura(CORES.cafe, conversa(t), `<div style="display:flex;gap:18px;align-items:center">${['chaleira', 'filtro'].map(k => `<span style="width:84px;height:84px;border-radius:42px;background:#fff;display:flex;align-items:center;justify-content:center">${DESENHOS[k]}</span>`).join('')}<span id="terceiro" class="fun" style="width:84px;height:84px;border-radius:42px;border:3px dashed #E58AA3;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:800;color:#C2456A">?</span></div><div class="cartoes"><button class="cartao" data-a="cf-po" aria-label="pó de café">${DESENHOS.po}<span>pó de café</span></button><button class="cartao" data-a="cf-xicara" aria-label="xícara">${DESENHOS.xicara}<span>xícara</span></button></div>`, soPular());
+    const r = s.r || (s.r = proxRotina()), t = r.pergunta;
+    est.ordemC = Math.random() < .5 ? ['certo', 'errado'] : ['errado', 'certo'];
+    const circ = k => `<span style="width:84px;height:84px;border-radius:42px;background:#fff;display:flex;align-items:center;justify-content:center">${imgRotina(k, 58)}</span>`;
+    const cart = q => { const o = r[q], rot = o.rotulo || rotuloObj(o.img); return `<button class="cartao" data-a="cf-${q}" aria-label="${esc(rot)}">${imgRotina(o.img, 120)}<span>${esc(rot)}</span></button>`; };
+    moldura(CORES.cafe, conversa(t), `<div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;justify-content:center">${r.dados.map(circ).join('')}<span id="terceiro" class="fun" style="width:84px;height:84px;border-radius:42px;border:3px dashed #E58AA3;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:800;color:#C2456A">?</span></div><div class="cartoes">${est.ordemC.map(cart).join('')}</div>`, soPular());
     cronometro(g, TEMPO.cafe, () => esgotou(g));
-    fluxoCartoes(g, t, ['po', 'cafe', 'po de cafe'], 'Hum, o que a gente põe no filtro agora?', () => acertarCafe(g)); return;
+    fluxoCartoes(g, t, r.certo.alvos, r.insistir, () => acertarCafe(g)); return;
   }
   if (s.k === 'quebra') {
     if (!s.q) s.q = novoQuebra();
@@ -1480,7 +1571,7 @@ function mostrar() {
       if (!podeOuvir()) { trocarAcoes(`${botao('contei', 'azul', 100, ICON.ok, 'contei!')}${pular()}`); return; }
       let pediu = false;
       while (vivo(g) && !est.feito) {
-        await dormir(1000); ouvindoUI(true); const r = await escutar(g, null); ouvindoUI(false);
+        await dormir(150); ouvindoUI(true); const r = await escutar(g, null); ouvindoUI(false);
         if (!vivo(g) || est.feito || r.cancel) return;
         if (r.off) { trocarAcoes(`${botao('contei', 'azul', 100, ICON.ok, 'contei!')}${pular()}`); return; }
         if (r.ok) { registrar('lembrança', 'contou: ' + r.texto); return concluir(g, 'Que história bonita! Obrigada por me contar.'); }
@@ -1506,10 +1597,11 @@ function acertarCasa(g) {
   return concluir(g, 'Isso! Você me levou certinho. Obrigada!');
 }
 function acertarCafe(g) {
-  document.querySelectorAll('.cartao').forEach(c => c.classList.toggle('certo', c.dataset.a === 'cf-po'));
-  const t = $('terceiro'); if (t) { t.textContent = ''; t.style.border = 'none'; t.style.background = '#fff'; t.innerHTML = DESENHOS.po.replace('width="120" height="120"', 'width="56" height="56"'); }
-  registrar('café', est.dicas ? 'acertou depois de ajuda' : 'acertou sozinha'); carnaval();
-  return concluir(g, 'Isso mesmo! Agora é só passar a água. Que cheirinho bom!');
+  const r = est.s.r;
+  document.querySelectorAll('.cartao').forEach(c => c.classList.toggle('certo', c.dataset.a === 'cf-certo'));
+  const t = $('terceiro'); if (t) { t.textContent = ''; t.style.border = 'none'; t.style.background = '#fff'; t.innerHTML = imgRotina(r.certo.img, 58); }
+  registrar(r.item, est.dicas ? 'acertou depois de ajuda' : 'acertou sozinha'); carnaval();
+  return concluir(g, r.acerto);
 }
 
 /* quebra-cabeça com encaixes: tocar em duas peças troca as duas de lugar */
@@ -1603,7 +1695,7 @@ $('sessao').addEventListener('click', async e => {
   if (a === 'repetir') { if (!S.falando) { try { S.rec?.abort(); } catch (er) {} falar(falaAtual); } return; }
   if (a === 'familia') { return; }
   if (a === 'vamos') { avancar(); return; }
-  if (a === 'pular') { if (s && !est.feito) registrar(s.k === 'quem' ? s.p.nome : s.k === 'lugar' ? s.l.resposta : s.k === 'oque' ? s.o.nome : s.k === 'serve' ? s.o.nome + ' (pra que serve)' : s.k, 'pulou'); avancar(); return; }
+  if (a === 'pular') { if (s && !est.feito && !CURTIVEIS.includes(s.k)) acertosSeguidos = 0; if (s && !est.feito) registrar(s.k === 'quem' ? s.p.nome : s.k === 'lugar' ? s.l.resposta : s.k === 'oque' ? s.o.nome : s.k === 'serve' ? s.o.nome + ' (pra que serve)' : s.k, 'pulou'); avancar(); return; }
   if (a === 'terminar') { montarFila(); mostrar(); return; }
   if (a === 'tocar') { const v = $('vid'); try { await v.play(); $('tocar').innerHTML = ''; } catch (er) {} return; }
   if (est.feito) return;
@@ -1633,8 +1725,8 @@ $('sessao').addEventListener('click', async e => {
     if (a === 'c-outro') { est.dicas++; document.querySelectorAll('.cartao').forEach(c => c.classList.toggle('destaque', c.dataset.a === 'c-banheiro')); try { S.rec?.abort(); } catch (er) {} return diga(`Ah, essa é a ${cfg.casa.outroNome || 'outra porta'}! O banheiro é este aqui, ó.`); }
   }
   if (s.k === 'cafe') {
-    if (a === 'cf-po') return acertarCafe(g);
-    if (a === 'cf-xicara') { est.dicas++; document.querySelectorAll('.cartao').forEach(c => c.classList.toggle('destaque', c.dataset.a === 'cf-po')); try { S.rec?.abort(); } catch (er) {} return diga('Hum, a xícara fica para o final! Antes a gente põe o pó no filtro.'); }
+    if (a === 'cf-certo') return acertarCafe(g);
+    if (a === 'cf-errado') { est.dicas++; document.querySelectorAll('.cartao').forEach(c => c.classList.toggle('destaque', c.dataset.a === 'cf-certo')); try { S.rec?.abort(); } catch (er) {} return diga(s.r.errado.dica); }
   }
   if (s.k === 'quebra' && a === 'peca') { if (Date.now() - (S.ignorarClique || 0) < 500) return; return tocarPeca(g, Number(b.dataset.i)); }
   if (s.k === 'lembranca' && a === 'contei') { registrar('lembrança', 'conversou'); return concluir(g, 'Que bom! Adorei ouvir.'); }
@@ -1681,9 +1773,24 @@ function rota() {
   if (sessao) { montarFila(); mostrar(); } else { pararTudo(); preencher(); }
 }
 addEventListener('hashchange', rota);
+/* para testes automáticos */
+window.__capi = {estado: () => est, pular: () => { pararTudo(); avancar(); }, sons: () => { somAplausos(); somCurtir(); }, acesa: () => !!travaTela || !!videoAcordado};
 document.body.insertAdjacentHTML('beforeend', '<span id="somSlot" aria-hidden="true"></span><div id="somDica" hidden>Toque aqui para ouvir a Capi</div>');
 /* fora do Claude o navegador só libera a voz depois do primeiro toque; esse toque destrava e a Capi dá a saudação */
 let tocouUmaVez = false, saudacaoPendente = false;
+/* tela acesa: Wake Lock quando o aparelho tem; senão, um vídeo mudo e invisível em loop (truque usado em iPhones mais antigos) */
+let travaTela = null, videoAcordado = null;
+async function manterAcesa() {
+  if (document.hidden || $('sessao').hidden) return;
+  try { if ('wakeLock' in navigator) { if (!travaTela || travaTela.released) { travaTela = await navigator.wakeLock.request('screen'); travaTela.addEventListener?.('release', () => { travaTela = null; }); } return; } } catch (e) {}
+  try {
+    if (!videoAcordado) { videoAcordado = document.createElement('video'); videoAcordado.setAttribute('playsinline', ''); videoAcordado.setAttribute('muted', ''); videoAcordado.muted = true; videoAcordado.loop = true; videoAcordado.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0.01;pointer-events:none;left:0;bottom:0'; videoAcordado.src = 'data:video/mp4;base64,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'; document.body.appendChild(videoAcordado); }
+    if (videoAcordado.paused) await videoAcordado.play();
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) manterAcesa(); });
+addEventListener('pointerdown', () => manterAcesa(), {passive: true});
+
 function vozLiberada() { return !!tts || tocouUmaVez || !!(navigator.userActivation && navigator.userActivation.hasBeenActive); }
 addEventListener('pointerdown', function destravar(e) {
   const primeiro = !tocouUmaVez; tocouUmaVez = true;
