@@ -1712,7 +1712,11 @@ rota();
     /* app instalável: atalho na tela de início e funcionamento sem internet */
     if (location.protocol === 'https:') {
       document.head.insertAdjacentHTML('beforeend', '<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icone-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Capi"><meta name="theme-color" content="#FFE9A8">');
-      if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+      if ('serviceWorker' in navigator) {
+        const tinha = !!navigator.serviceWorker.controller; let recarregou = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => { if (tinha && !recarregou && $('familia').hidden) { recarregou = true; location.reload(); } });
+        navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(r => { r.update().catch(() => {}); document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); }); }).catch(() => {});
+      }
     }
     return;
   }
