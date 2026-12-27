@@ -187,7 +187,7 @@ body.com-som #familia{padding-top:116px}
   <section class="bloco">
     <h2>Voz e microfone</h2>
     <p class="dica" id="dicaVoz">Ative o microfone uma vez, antes de entregar o tablet. Se o navegador perguntar, toque em Permitir; a página pode recarregar. O microfone funciona no Chrome pelo site claude.ai. Nos apps do Claude, a pessoa responde tocando na tela.</p>
-    <div class="linha"><div class="campo"><label for="velocidade">Velocidade da fala</label><input id="velocidade" type="range" min="0.8" max="1.3" step="0.05" value="1"></div><button class="btn" id="testarVoz" type="button">Ouvir a Capi</button><button class="btn" id="testarMic" type="button">Ativar o microfone</button></div>
+    <div class="linha"><div class="campo"><label for="velocidade">Velocidade da fala</label><input id="velocidade" type="range" min="0.8" max="1.3" step="0.05" value="1"></div><div class="campo" id="campoVoz"><label for="vozCapi">Voz da Capi</label><select id="vozCapi"></select></div><button class="btn" id="testarVoz" type="button">Ouvir a Capi</button><button class="btn" id="testarMic" type="button">Ativar o microfone</button></div>
   </section>
 
   <section class="bloco">
@@ -1045,7 +1045,7 @@ function preencher() {
   $('outroNome').value = cfg.casa.outroNome || '';
   $('legenda').value = cfg.lembranca.legenda || '';
   $('preferencias').value = cfg.preferencias || '';
-  $('velocidade').value = cfg.rate || 1;
+  $('velocidade').value = cfg.rate || 1; listarVozes(); $('campoVoz').hidden = !!tts;
   [0, 1].forEach(i => { const a = cfg.agenda[i] || {}; $('hora' + (i + 1)).value = a.hora || ''; $('texto' + (i + 1)).value = a.texto || ''; });
   desenharPessoas(); desenharVideos(); desenharLugares();
   previa('prevBanheiro', cfg.casa.banheiro, 'banheiro'); previa('prevOutro', cfg.casa.outro, 'outro cômodo'); previa('prevLembranca', cfg.lembranca.foto, 'foto antiga');
@@ -1074,6 +1074,7 @@ function lerCampos() {
   cfg.lembranca.legenda = $('legenda').value.trim();
   cfg.preferencias = $('preferencias').value.trim();
   cfg.rate = Number($('velocidade').value) || 1;
+  if ($('vozCapi').value) { cfg.voz = $('vozCapi').value; vozCache = null; }
   cfg.agenda = [1, 2].map(i => ({hora: $('hora' + i).value, texto: $('texto' + i).value.trim()})).filter(a => a.hora && a.texto);
   cfg.lugares = PERGUNTAS_LUGAR.map((_, i) => ({pergunta: $('lugarP' + i).value.trim(), resposta: $('lugarR' + i).value.trim()}));
 }
@@ -1107,6 +1108,7 @@ $('listaVideos').addEventListener('click', e => { const i = e.target.dataset.rmv
   $(inp).addEventListener('change', async e => { const file = e.target.files[0]; if (!file) return; const f = await subirFoto(file); lerCampos(); set(f); previa(prev, f, txt); salvar(); });
 });
 $('salvar').addEventListener('click', () => { lerCampos(); salvar('Salvo.'); });
+$('vozCapi').addEventListener('change', () => { lerCampos(); falar('Oi! Eu sou a Capi. Gostou desta voz?'); });
 $('testarVoz').addEventListener('click', () => { lerCampos(); falar('Oi! Eu sou a Capi. Vamos brincar um pouquinho?'); });
 $('liberarCamera').addEventListener('click', async () => {
   const st = $('statusCamera'); st.textContent = 'Pedindo permissão…';
@@ -1127,16 +1129,41 @@ $('comecar').addEventListener('click', () => {
 });
 
 /* ---------- voz ---------- */
-function vozPt() { try { const v = speechSynthesis.getVoices(); return v.find(x => x.lang === 'pt-BR') || v.find(x => /^pt/i.test(x.lang)); } catch (e) { return null; } }
+/* vozes do aparelho: escolhe a mais natural em português do Brasil e evita as vozes "robô" (Eloquence e vozes de brincadeira) */
+const VOZES_ROBO = /\b(eddy|flo|grandma|grandpa|vovó|vovô|reed|rocko|sandy|shelley|albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|junior|ralph|fred|kathy|espeak)\b/i;
+function notaVoz(v) {
+  const n = (v.name + ' ' + v.voiceURI).toLowerCase(); let p = 0;
+  if (/^pt[-_]br/i.test(v.lang)) p += 100; else if (/^pt/i.test(v.lang)) p += 40; else return -1;
+  if (/premium/.test(n)) p += 60; if (/enhanced|melhorad|aprimorad|natural|neural|online|wavenet|studio/.test(n)) p += 50;
+  if (/google/.test(n)) p += 30; if (/luciana|felipe|francisca|antonio|thalita|brenda|donato|elza|fabio|leila|manuela|nicolau|valerio|yara/.test(n)) p += 20;
+  if (VOZES_ROBO.test(n)) p -= 120; if (/compact/.test(n)) p -= 10;
+  return p;
+}
+let vozCache = null;
+function vozesPt() { try { return speechSynthesis.getVoices().filter(v => notaVoz(v) >= 0).sort((a, b) => notaVoz(b) - notaVoz(a)); } catch (e) { return []; } }
+function vozPt() {
+  if (vozCache) return vozCache;
+  const vs = vozesPt(); if (!vs.length) return null;
+  return (vozCache = (cfg.voz && vs.find(v => v.voiceURI === cfg.voz)) || vs[0]);
+}
+try { speechSynthesis.addEventListener?.('voiceschanged', () => { vozCache = null; listarVozes(); }); } catch (e) {}
+function listarVozes() {
+  const sel = document.getElementById('vozCapi'); if (!sel) return;
+  const vs = vozesPt(), atual = vozPt();
+  sel.innerHTML = vs.length ? vs.map(v => `<option value="${esc(v.voiceURI)}"${atual && v.voiceURI === atual.voiceURI ? ' selected' : ''}>${esc(v.name)}${VOZES_ROBO.test(v.name) ? ' (robô)' : ''}</option>`).join('') : '<option value="">voz padrão do aparelho</option>';
+}
 function marcarFala(on) { S.falando = on; document.querySelectorAll('.conversa, .capi-grande').forEach(el => el.classList.toggle('talking', on)); }
 /* uma fala por vez: cada fala nova invalida a anterior. Se a voz do Claude for interrompida
    (pular, curtir, tempo esgotado), a fala antiga NÃO cai para a voz do navegador; antes caía,
    e as duas vozes tocavam juntas. */
 let falaId = 0, ttsBloqueado = false;
+/* o iPhone só volta o som ao normal depois que o microfone fecha de vez; esperar isso evita voz abafada e atraso */
+function esperarFimMic(r) { return new Promise(res => { try { r.addEventListener('end', res, {once: true}); } catch (e) {} setTimeout(res, 500); }).then(() => dormir(80)); }
 async function falar(texto) {
   const id = ++falaId;
   marcarFala(true);
-  try { speechSynthesis.cancel(); } catch (e) {}
+  if (S.micSoltando) { const m = S.micSoltando; await m; if (S.micSoltando === m) S.micSoltando = null; if (id !== falaId) return; }
+  try { if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel(); } catch (e) {}
   let feito = false;
   if (tts && !ttsBloqueado) {
     try { await tts.speak(texto, {language: 'pt-BR', rate: cfg.rate || 1}); feito = true; }
@@ -1148,7 +1175,15 @@ async function falar(texto) {
   }
   if (id !== falaId) return;
   if (!feito && window.speechSynthesis) {
-    await new Promise(res => { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(texto); u.lang = 'pt-BR'; const v = vozPt(); if (v) u.voice = v; u.rate = cfg.rate || 1; u.onend = u.onerror = res; speechSynthesis.speak(u); setTimeout(res, 800 + texto.length * 85 / (cfg.rate || 1)); });
+    await new Promise(res => {
+      const u = new SpeechSynthesisUtterance(texto), v = vozPt(); u.lang = v ? v.lang : 'pt-BR'; if (v) u.voice = v; u.rate = cfg.rate || 1; u.pitch = 1.05;
+      let fim = false; const acabar = () => { if (!fim) { fim = true; clearTimeout(t1); clearTimeout(t2); res(); } };
+      u.onend = u.onerror = acabar;
+      /* rede de segurança: se a voz não começar em 5 s, segue; depois que começou, espera o tamanho da frase com folga */
+      const t1 = setTimeout(acabar, 5000); let t2 = null;
+      u.onstart = () => { clearTimeout(t1); t2 = setTimeout(acabar, 2000 + texto.length * 110 / (cfg.rate || 1)); };
+      speechSynthesis.speak(u);
+    });
     feito = true;
   }
   if (!feito) await dormir(400 + texto.length * 60);
@@ -1156,6 +1191,7 @@ async function falar(texto) {
 }
 function pararTudo() {
   S.gen++; falaId++; pararSom(); pararCamera();
+  if (S.rec) S.micSoltando = esperarFimMic(S.rec);
   try { S.rec?.abort(); } catch (e) {} S.rec = null;
   try { tts?.stop().catch(() => {}); } catch (e) {}
   try { speechSynthesis.cancel(); } catch (e) {}
@@ -1815,7 +1851,7 @@ rota();
       const d = JSON.parse(localStorage.getItem('capi-config') || 'null');
       if (d) {
         cfg = Object.assign(cfg, d);
-        if (!cfg.falaNova) { if (!(cfg.rate > 0.85)) cfg.rate = 1; cfg.falaNova = true; }
+        if (!cfg.falaNova) { if (!(cfg.rate > 0.85)) cfg.rate = 1; cfg.falaNova = true; } vozCache = null;
         cfg.casa = Object.assign({banheiro: null, outro: null, outroNome: ''}, d.casa || {});
         cfg.lembranca = Object.assign({foto: null, legenda: ''}, d.lembranca || {});
         ['pessoas', 'lugares', 'agenda', 'videos'].forEach(k => { if (!Array.isArray(cfg[k])) cfg[k] = []; });
@@ -1852,7 +1888,7 @@ rota();
     if (snap && snap.exists) {
       const d = JSON.parse(JSON.stringify(snap.data()));
       cfg = Object.assign(cfg, d);
-      if (!cfg.falaNova) { if (!(cfg.rate > 0.85)) cfg.rate = 1; cfg.falaNova = true; }
+      if (!cfg.falaNova) { if (!(cfg.rate > 0.85)) cfg.rate = 1; cfg.falaNova = true; } vozCache = null;
       cfg.casa = Object.assign({banheiro: null, outro: null, outroNome: ''}, d.casa || {});
       cfg.lembranca = Object.assign({foto: null, legenda: ''}, d.lembranca || {});
       ['pessoas', 'lugares', 'agenda', 'videos'].forEach(k => { if (!Array.isArray(cfg[k])) cfg[k] = []; });
